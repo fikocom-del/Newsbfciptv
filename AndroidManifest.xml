@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.sbfctv" android:versionCode="29" android:versionName="29.0">
+<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28"/>
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+<uses-feature android:name="android.software.leanback" android:required="false"/>
+<application android:label="sbfctv" android:icon="@drawable/icon" android:banner="@drawable/icon" android:largeHeap="true" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.NoActionBar">
+<activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter><intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="sbfctv" android:host="sync"/></intent-filter></activity>
+</application></manifest>
