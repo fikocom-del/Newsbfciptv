@@ -60,7 +60,18 @@ class MainActivity : AppCompatActivity() {
     private fun setupTabs() {
         val tabs = findViewById<LinearLayout>(R.id.categoryTabs)
         tabs.removeAllViews()
-        listOf("Öneriler", "Filmler", "Diziler", "Canlı TV", "Yapay Zekâ", "Nuvio").forEach { name ->
+        setupDynamicTabs()
+    }
+
+    private fun setupDynamicTabs() {
+        val tabs = findViewById<LinearLayout>(R.id.categoryTabs)
+        tabs.removeAllViews()
+        val names = linkedSetOf("Öneriler", "Filmler", "Diziler", "Canlı TV", "Yapay Zekâ", "Nuvio")
+        mediaItems.forEach { item ->
+            if (item.category.isNotBlank() && item.category != "Diğer") names.add(item.category)
+            if (item.group.isNotBlank()) names.add(item.group)
+        }
+        names.forEach { name ->
             val button = Button(this)
             button.text = name
             button.setOnClickListener {
@@ -229,8 +240,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshAdapters() {
-        val list = if (activeCategory == "Öneriler" || activeCategory == "Yapay Zekâ" || activeCategory == "Nuvio")
-            mediaItems else mediaItems.filter { it.category == activeCategory }
+        val list = when (activeCategory) {
+            "Öneriler" -> mediaItems.filter { it.category == "Öneriler" || it.streamUrl.isBlank() }
+            "Yapay Zekâ", "Nuvio" -> mediaItems.filter { it.category == activeCategory }
+            else -> mediaItems.filter { it.category == activeCategory || it.group == activeCategory }
+        }
+        setupDynamicTabs()
         findViewById<RecyclerView>(R.id.recommendRecycler).apply {
             layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
             adapter = MediaAdapter(list) { item ->
@@ -343,13 +358,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showNuvio() {
-        val options = arrayOf("Nuvio hesabına bağlan", "Stremio/Nuvio eklenti adresi ekle", "Nuvio dosyası ekle")
+        val options = arrayOf(
+            "Nuvio kategorilerini görüntüle",
+            "Nuvio hesabına bağlan",
+            "Stremio/Nuvio eklenti adresi ekle",
+            "Nuvio dosyası ekle"
+        )
         AlertDialog.Builder(this).setTitle("Nuvio").setItems(options) { _, which ->
             when (which) {
-                0 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://nuvio.tv/tv-login")))
-                1 -> addNuvioUrl()
-                2 -> pickNuvioFile()
+                0 -> showNuvioCategories()
+                1 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://nuvio.tv/tv-login")))
+                2 -> addNuvioUrl()
+                3 -> pickNuvioFile()
             }
+        }.show()
+    }
+
+    private fun showNuvioCategories() {
+        val groups = linkedSetOf<String>()
+        mediaItems.filter { it.category == "Nuvio" }.forEach { groups.add(it.group.ifBlank { it.title }) }
+        if (groups.isEmpty()) {
+            Toast.makeText(this, "Nuvio eklentisi ekleyin; kategoriler URL veya dosyadan oluşturulur", Toast.LENGTH_LONG).show()
+            return
+        }
+        val names = groups.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Nuvio kategorileri").setItems(names) { _, index ->
+            val group = names[index]
+            activeCategory = group
+            refreshAdapters()
         }.show()
     }
 
@@ -375,8 +411,31 @@ class MainActivity : AppCompatActivity() {
                 val body = client.newCall(Request.Builder().url(url).build()).execute().body?.string().orEmpty()
                 val manifest = JSONObject(body)
                 val name = manifest.optString("name").ifBlank { url }
-                val resources = manifest.optJSONArray("resources")
+                val nuvioItems = mutableListOf<MediaItem>()
+                manifest.optJSONArray("scrapers")?.let { scrapers ->
+                    for (i in 0 until scrapers.length()) {
+                        val scraper = scrapers.optJSONObject(i) ?: continue
+                        val title = scraper.optString("name").ifBlank { "Nuvio provider ${i + 1}" }
+                        val author = scraper.optString("author").ifBlank { name }
+                        val logo = scraper.optString("logo")
+                        nuvioItems.add(MediaItem(title, "", author, logo, "Nuvio"))
+                    }
+                }
+                manifest.optJSONArray("catalogs")?.let { catalogs ->
+                    for (i in 0 until catalogs.length()) {
+                        val catalog = catalogs.optJSONObject(i) ?: continue
+                        val title = catalog.optString("name").ifBlank { catalog.optString("id").ifBlank { "Nuvio catalog ${i + 1}" } }
+                        val type = catalog.optString("type").ifBlank { "Nuvio" }
+                        nuvioItems.add(MediaItem(title, "", name, "", "Nuvio"))
+                    }
+                }
+                if (nuvioItems.isEmpty()) {
+                    nuvioItems.add(MediaItem(name, "", name, "", "Nuvio"))
+                }
                 withContext(Dispatchers.Main) {
+                    mediaItems.removeAll { it.category == "Nuvio" && it.group == name }
+                    mediaItems.addAll(nuvioItems)
+                    refreshAdapters()
                     Toast.makeText(this@MainActivity, "$name eklentisi kaydedildi", Toast.LENGTH_LONG).show()
                 }
             }.onFailure {
@@ -413,6 +472,8 @@ class MainActivity : AppCompatActivity() {
                 val lines = prefs.getString("nuvio_plugins", "").orEmpty()
                 prefs.edit().putString("nuvio_plugins", (lines + "\n" + file.absolutePath).trim()).apply()
                 withContext(Dispatchers.Main) {
+                    mediaItems.add(MediaItem(name, "", "Dosya eklentileri", "", "Nuvio"))
+                    refreshAdapters()
                     Toast.makeText(this@MainActivity, "$name kaydedildi", Toast.LENGTH_LONG).show()
                 }
             }
