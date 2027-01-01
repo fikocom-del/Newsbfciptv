@@ -34,6 +34,20 @@
                 android:focusable="true"
                 android:text="Ara"/>
             <Button
+                android:id="@+id/listsButton"
+                android:layout_width="wrap_content"
+                android:layout_height="52dp"
+                android:layout_marginStart="8dp"
+                android:focusable="true"
+                android:text="Listeler"/>
+            <Button
+                android:id="@+id/nuvioButton"
+                android:layout_width="wrap_content"
+                android:layout_height="52dp"
+                android:layout_marginStart="8dp"
+                android:focusable="true"
+                android:text="Nuvio"/>
+            <Button
                 android:id="@+id/settingsButton"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"

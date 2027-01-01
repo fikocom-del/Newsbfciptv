@@ -47,6 +47,8 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.settingsButton).setOnClickListener { showSettings() }
         findViewById<Button>(R.id.searchButton).setOnClickListener { showSearch() }
+        findViewById<Button>(R.id.listsButton).setOnClickListener { showListMenu() }
+        findViewById<Button>(R.id.nuvioButton).setOnClickListener { showNuvio() }
         findViewById<View>(R.id.playerView).setOnClickListener { togglePlayerBar() }
 
         setupTabs()
@@ -428,6 +430,86 @@ class MainActivity : AppCompatActivity() {
             if (cursor.moveToFirst()) name = cursor.getString(0).orEmpty().ifBlank { name }
         }
         return name
+    }
+
+    private fun showListMenu() {
+        val sources = JSONArray(prefs.getString("sources", "[]"))
+        val options = arrayOf(
+            "Yeni liste ekle",
+            "M3U bağlantısı ekle",
+            "Xtream hesabı ekle",
+            "M3U dosyası ekle",
+            "Listeleri yönet (${sources.length()})"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Listeler")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> showAddSourceDialog()
+                    1 -> showQuickM3uDialog()
+                    2 -> showQuickXtreamDialog()
+                    3 -> pickM3uFile()
+                    4 -> manageSources()
+                }
+            }.show()
+    }
+
+    private fun showQuickM3uDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 32)
+        }
+        val name = EditText(this).apply { hint = "Liste adı" }
+        val url = EditText(this).apply { hint = "https://.../playlist.m3u" }
+        layout.addView(name)
+        layout.addView(url)
+        AlertDialog.Builder(this)
+            .setTitle("M3U bağlantısı ekle")
+            .setView(layout)
+            .setPositiveButton("Ekle") { _, _ ->
+                val listName = name.text.toString().trim().ifBlank { "M3U" }
+                val address = url.text.toString().trim()
+                if (address.startsWith("http")) addM3uUrl(address, listName)
+                else Toast.makeText(this, "Geçerli bir http/https adresi girin", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("İptal", null)
+            .show()
+    }
+
+    private fun showQuickXtreamDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 32)
+        }
+        val name = EditText(this).apply { hint = "Liste adı" }
+        val host = EditText(this).apply { hint = "Sunucu (http://adres:port)" }
+        val user = EditText(this).apply { hint = "Kullanıcı adı" }
+        val pass = EditText(this).apply { hint = "Şifre" }
+        layout.addView(name)
+        layout.addView(host)
+        layout.addView(user)
+        layout.addView(pass)
+        AlertDialog.Builder(this)
+            .setTitle("Xtream hesabı ekle")
+            .setView(layout)
+            .setPositiveButton("Ekle") { _, _ ->
+                val listName = name.text.toString().trim().ifBlank { "Xtream" }
+                val h = host.text.toString().trim()
+                val u = user.text.toString().trim()
+                val p = pass.text.toString().trim()
+                if (h.startsWith("http") && u.isNotBlank() && p.isNotBlank()) addXtream(h, u, p, listName)
+                else Toast.makeText(this, "Sunucu, kullanıcı adı ve şifre gerekli", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("İptal", null)
+            .show()
+    }
+
+    private fun pickM3uFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, 33)
     }
 
     private fun copyM3uFile(uri: Uri, name: String) {
