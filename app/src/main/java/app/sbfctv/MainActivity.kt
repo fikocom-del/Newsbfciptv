@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -298,9 +299,10 @@ class MainActivity : AppCompatActivity() {
             ))))
         val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
             URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + URLEncoder.encode(key, "UTF-8")
+        val mediaType = "application/json".toMediaType()
         val request = Request.Builder()
             .url(url)
-            .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), requestJson.toString()))
+            .post(okhttp3.RequestBody.create(mediaType, requestJson.toString()))
             .build()
         scope.launch(Dispatchers.IO) {
             runCatching {
@@ -560,7 +562,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(48, 32, 48, 32)
         }
         val name = EditText(this).apply { hint = "Liste adı" }
-        val type = Spinner(this).apply {
+        val typeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity,
                 android.R.layout.simple_spinner_dropdown_item,
@@ -575,7 +577,7 @@ class MainActivity : AppCompatActivity() {
             isIndeterminate = true
             visibility = View.GONE
         }
-        type.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        typeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
                 m3uUrl.visibility = if (position == 0) View.VISIBLE else View.GONE
                 host.visibility = if (position == 1) View.VISIBLE else View.GONE
@@ -584,14 +586,14 @@ class MainActivity : AppCompatActivity() {
             }
             override fun onNothingSelected(parent: AdapterView<*>) {}
         }
-        listOf(name, type, m3uUrl, host, user, pass, progress).forEach { layout.addView(it) }
+        listOf(name, typeSpinner, m3uUrl, host, user, pass, progress).forEach { layout.addView(it) }
 
         AlertDialog.Builder(this)
             .setTitle("Yeni liste ekle")
             .setView(layout)
             .setPositiveButton("Ekle") { _, _ ->
                 val listName = name.text.toString().trim().ifBlank { "Yeni liste" }
-                when (type.selectedItemPosition) {
+                when (typeSpinner.selectedItemPosition) {
                     0 -> {
                         val url = m3uUrl.text.toString().trim()
                         if (url.isNotBlank()) addM3uUrl(url, listName)
