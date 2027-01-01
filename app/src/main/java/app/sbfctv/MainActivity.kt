@@ -269,15 +269,73 @@ class MainActivity : AppCompatActivity() {
         input.hint = "örn: 2024 aksiyon bilim kurgu"
         AlertDialog.Builder(this).setTitle("Yapay zekâ ile kategori oluştur").setView(input)
             .setPositiveButton("Oluştur") { _, _ ->
-                val words = input.text.toString().lowercase().split(Regex("\\W+")).filter { it.length > 2 }
-                val result = mediaItems.filter { item ->
-                    words.any { item.title.lowercase().contains(it) || item.group.lowercase().contains(it) }
-                }
-                findViewById<RecyclerView>(R.id.recommendRecycler).apply {
-                    layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
-                    adapter = MediaAdapter(result) { play(it) }
+                val prompt = input.text.toString().trim()
+                val geminiKey = prefs.getString("gemini_key", "")
+                if (geminiKey.isNullOrBlank()) {
+                    val words = prompt.lowercase().split(Regex("\\W+")).filter { it.length > 2 }
+                    val result = mediaItems.filter { item ->
+                        words.any { item.title.lowercase().contains(it) || item.group.lowercase().contains(it) }
+                    }
+                    updateRecommendationList(result)
+                    if (result.isEmpty()) {
+                        Toast.makeText(this, "Gemini anahtarı ekleyerek daha gelişmiş kategori oluşturabilirsiniz", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    generateGeminiCategory(prompt)
                 }
             }.setNegativeButton("İptal", null).show()
+    }
+
+    private fun generateGeminiCategory(prompt: String) {
+        val key = prefs.getString("gemini_key", "").orEmpty()
+        val model = prefs.getString("gemini_model", "gemini-2.0-flash").orEmpty()
+        val titles = mediaItems.take(250).joinToString("\n") { it.title }
+        val requestJson = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(
+                JSONObject().put("text",
+                    "Aşağıdaki film/seri/kanal listesinden şu isteğe uygun en fazla 40 başlığı seç: " +
+                        "$prompt\n\nKurallar: Yalnızca JSON string dizisi döndür. Liste:\n$titles")
+            ))))
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+            URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + URLEncoder.encode(key, "UTF-8")
+        val request = Request.Builder()
+            .url(url)
+            .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), requestJson.toString()))
+            .build()
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val body = client.newCall(request).execute().body?.string().orEmpty()
+                val text = JSONObject(body)
+                    .optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text")
+                    .orEmpty()
+                val arrayText = text.substringAfter("[", "").substringBeforeLast("]", "")
+                val result = mediaItems.filter { item ->
+                    arrayText.lowercase().contains(item.title.lowercase())
+                }
+                withContext(Dispatchers.Main) {
+                    updateRecommendationList(result)
+                    if (result.isEmpty()) {
+                        Toast.makeText(this@MainActivity, "Gemini kategorisi oluşturulamadı", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.onFailure {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "Gemini bağlantısı başarısız", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun updateRecommendationList(result: List<MediaItem>) {
+        findViewById<RecyclerView>(R.id.recommendRecycler).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
+            adapter = MediaAdapter(result) { play(it) }
+        }
     }
 
     private fun showNuvio() {
@@ -437,8 +495,9 @@ class MainActivity : AppCompatActivity() {
         val xtPass = EditText(this).apply { hint = "Xtream şifre"; setText(prefs.getString("xt_pass", "")) }
         val tmdb = EditText(this).apply { hint = "TMDB API anahtarı"; setText(prefs.getString("tmdb_key", "")) }
         val opensub = EditText(this).apply { hint = "OpenSubtitles API anahtarı"; setText(prefs.getString("opensub_key", "")) }
-        val aiKey = EditText(this).apply { hint = "Google veya Anthropic API anahtarı"; setText(prefs.getString("ai_key", "")) }
-        listOf(m3u, xtHost, xtUser, xtPass, tmdb, opensub, aiKey).forEach { layout.addView(it) }
+        val geminiKey = EditText(this).apply { hint = "Gemini API anahtarı"; setText(prefs.getString("gemini_key", "")) }
+        val geminiModel = EditText(this).apply { hint = "Gemini model adı"; setText(prefs.getString("gemini_model", "gemini-2.0-flash")) }
+        listOf(m3u, xtHost, xtUser, xtPass, tmdb, opensub, geminiKey, geminiModel).forEach { layout.addView(it) }
 
         val addSourceButton = Button(this).apply {
             text = "+ Yeni liste ekle"
@@ -467,7 +526,8 @@ class MainActivity : AppCompatActivity() {
                     .putString("xt_pass", xtPass.text.toString().trim())
                     .putString("tmdb_key", tmdb.text.toString().trim())
                     .putString("opensub_key", opensub.text.toString().trim())
-                    .putString("ai_key", aiKey.text.toString().trim())
+                    .putString("gemini_key", geminiKey.text.toString().trim())
+                    .putString("gemini_model", geminiModel.text.toString().trim().ifBlank { "gemini-2.0-flash" })
                     .apply()
                 saveSourceSettings(m3u.text.toString(), xtHost.text.toString(), xtUser.text.toString(), xtPass.text.toString())
                 loadLists()
